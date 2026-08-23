@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Quick Recorder</title>
+<link rel="manifest" href="./manifest.json" />
+<meta name="theme-color" content="#1a1a1a" />
+<link rel="icon" href="./icons/icon-192.png" />
+<style>
+  :root {
+    --bg: #121212;
+    --panel: #1c1c1c;
+    --accent: #e6483a;
+    --accent-dim: #7a2620;
+    --text: #f2f2f0;
+    --muted: #8a8a86;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, Roboto, "Segoe UI", sans-serif;
+    overscroll-behavior: none;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  header {
+    padding: 14px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid #262626;
+  }
+  header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    margin: 0;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  #status {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  #status.live { color: var(--accent); }
+
+  main {
+    flex: 1;
+    position: relative;
+    background: #000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  video#preview {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transform: scaleX(-1);
+  }
+  video#preview.rear { transform: none; }
+
+  #timer {
+    position: absolute;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0,0,0,0.5);
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-variant-numeric: tabular-nums;
+    font-size: 14px;
+    display: none;
+    align-items: center;
+    gap: 6px;
+  }
+  #timer.show { display: flex; }
+  #timer .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1s infinite;
+  }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  #permission-note {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 32px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  footer {
+    padding: 22px 18px 30px;
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+  }
+  .controls {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 28px;
+    width: 100%;
+  }
+  #recordBtn {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    border: 4px solid var(--text);
+    background: var(--accent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 0.15s ease;
+  }
+  #recordBtn:active { transform: scale(0.92); }
+  #recordBtn .shape {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: var(--text);
+    transition: all 0.2s ease;
+  }
+  #recordBtn.recording .shape {
+    border-radius: 4px;
+    width: 24px;
+    height: 24px;
+  }
+  .side-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    border: 1px solid #333;
+    background: #262626;
+    color: var(--text);
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .side-btn:disabled { opacity: 0.35; }
+
+  #downloadRow {
+    display: none;
+    width: 100%;
+    max-width: 420px;
+  }
+  #downloadRow.show { display: block; }
+  #downloadRow a {
+    display: block;
+    text-align: center;
+    padding: 12px;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14px;
+  }
+  #hint {
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Quick Recorder</h1>
+  <span id="status">Idle</span>
+</header>
+
+<main>
+  <video id="preview" autoplay muted playsinline></video>
+  <div id="timer"><span class="dot"></span><span id="timerText">00:00</span></div>
+  <div id="permission-note">Tap the record button and allow camera + microphone access to begin.</div>
+</main>
+
+<footer>
+  <div class="controls">
+    <button class="side-btn" id="flipBtn" title="Flip camera">⟲</button>
+    <button id="recordBtn" title="Start recording"><div class="shape"></div></button>
+    <button class="side-btn" id="micBtn" title="Toggle microphone">🎙</button>
+  </div>
+  <div id="downloadRow">
+    <a id="downloadLink" download="recording.webm">Save recording</a>
+  </div>
+  <div id="hint">Works best served over HTTPS or localhost — camera access needs a secure origin.</div>
+</footer>
+
+<script>
+  const preview = document.getElementById('preview');
+  const recordBtn = document.getElementById('recordBtn');
+  const flipBtn = document.getElementById('flipBtn');
+  const micBtn = document.getElementById('micBtn');
+  const statusEl = document.getElementById('status');
+  const timerEl = document.getElementById('timer');
+  const timerText = document.getElementById('timerText');
+  const permNote = document.getElementById('permission-note');
+  const downloadRow = document.getElementById('downloadRow');
+  const downloadLink = document.getElementById('downloadLink');
+
+  let stream = null;
+  let mediaRecorder = null;
+  let chunks = [];
+  let facingMode = 'user';
+  let micEnabled = true;
+  let recording = false;
+  let timerInterval = null;
+  let seconds = 0;
+
+  async function initStream() {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode },
+        audio: micEnabled
+      });
+      preview.srcObject = stream;
+      preview.classList.toggle('rear', facingMode === 'environment');
+      permNote.style.display = 'none';
+      statusEl.textContent = 'Ready';
+      return true;
+    } catch (err) {
+      permNote.style.display = 'flex';
+      permNote.textContent = 'Camera/mic access denied or unavailable: ' + err.message;
+      statusEl.textContent = 'No access';
+      return false;
+    }
+  }
+
+  function fmt(s) {
+    const m = Math.floor(s / 60).toString().padStart(2, '0');
+    const r = (s % 60).toString().padStart(2, '0');
+    return m + ':' + r;
+  }
+
+  async function startRecording() {
+    if (!stream) {
+      const ok = await initStream();
+      if (!ok) return;
+    }
+    chunks = [];
+    const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9,opus')
+      ? 'video/webm;codecs=vp9,opus'
+      : 'video/webm';
+    mediaRecorder = new MediaRecorder(stream, { mimeType });
+    mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+    mediaRecorder.onstop = () => {
+      const blob = new Blob(chunks, { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      downloadLink.href = url;
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      downloadLink.download = 'recording-' + stamp + '.webm';
+      downloadRow.classList.add('show');
+    };
+    mediaRecorder.start();
+    recording = true;
+    seconds = 0;
+    timerEl.classList.add('show');
+    timerText.textContent = fmt(0);
+    timerInterval = setInterval(() => {
+      seconds++;
+      timerText.textContent = fmt(seconds);
+    }, 1000);
+    recordBtn.classList.add('recording');
+    recordBtn.title = 'Stop recording';
+    statusEl.textContent = 'Recording';
+    statusEl.classList.add('live');
+    downloadRow.classList.remove('show');
+    flipBtn.disabled = true;
+  }
+
+  function stopRecording() {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+    recording = false;
+    clearInterval(timerInterval);
+    timerEl.classList.remove('show');
+    recordBtn.classList.remove('recording');
+    recordBtn.title = 'Start recording';
+    statusEl.textContent = 'Ready';
+    statusEl.classList.remove('live');
+    flipBtn.disabled = false;
+  }
+
+  recordBtn.addEventListener('click', () => {
+    recording ? stopRecording() : startRecording();
+  });
+
+  flipBtn.addEventListener('click', async () => {
+    facingMode = facingMode === 'user' ? 'environment' : 'user';
+    await initStream();
+  });
+
+  micBtn.addEventListener('click', async () => {
+    micEnabled = !micEnabled;
+    micBtn.style.opacity = micEnabled ? '1' : '0.4';
+    await initStream();
+  });
+
+  // Register service worker for installability
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  }
+
+  // Auto-init preview, and auto-start if launched via the "Record now" shortcut
+  window.addEventListener('load', async () => {
+    const ok = await initStream();
+    const params = new URLSearchParams(location.search);
+    if (ok && params.get('action') === 'record') {
+      startRecording();
+    }
+  });
+</script>
+</body>
+</html>
